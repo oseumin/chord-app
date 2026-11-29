@@ -1473,6 +1473,9 @@ async function doExport(only){
       else if(c==='rate_limited')toast('저장 창이 이미 열려 있어요. 잠시 후 다시 눌러 주세요.');
       else if(c==='host_unavailable')toast('이 앱에서는 파일을 저장할 수 없어요. 브라우저나 컴퓨터에서 열어 주세요.');
       else toast('이 화면에서는 내려받기를 쓸 수 없어요.');}
+  } else if(window.AndroidBridge&&AndroidBridge.saveFile){ // Android app: hand the file to the native side
+    const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob);});
+    toast(AndroidBridge.saveFile(plan.zipName,b64)?'다운로드 폴더에 저장했어요: '+plan.zipName:'저장하지 못했어요. 저장 공간을 확인해 주세요.');
   } else {
     const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=plan.zipName;document.body.appendChild(a);a.click();a.remove();
     const fb=$('dlFallback');fb.hidden=false;fb.textContent='';
