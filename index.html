@@ -246,6 +246,7 @@ select,input[type=number]{background:var(--surface-2);border:1px solid var(--lin
 .seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden}
 .seg button{border:none;background:var(--surface);padding:9px 8px;font-weight:600;font-size:13.5px;min-height:40px}
 .seg button+button{border-left:1px solid var(--line-strong)}
+.seg button.wide{grid-column:1/-1;border-left:none;border-top:1px solid var(--line-strong)}
 .seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
 .export-grid{display:flex;flex-direction:column;gap:12px}
 .files{list-style:none;margin:0;padding:10px 12px;border:1px dashed var(--line-strong);border-radius:8px;font-family:var(--font-mono);font-size:12px;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
@@ -438,11 +439,11 @@ select,input[type=number]{background:var(--surface-2);border:1px solid var(--lin
       </section>
 
       <section class="panel" aria-labelledby="expH">
-        <h2 id="expH">FL Studio로 내보내기</h2>
+        <h2 id="expH">FL Studio · Cubase로 내보내기</h2>
         <p class="lead">설정한 반복 횟수만큼 기교까지 넣어 MIDI로 만들고 zip으로 묶어 내려받습니다. 템포, 박자, 코드 이름과 기교 위치가 마커로 들어가요.</p>
         <div class="export-grid">
           <div class="field"><span class="lab">사용하는 프로그램</span>
-            <div class="seg" id="segTarget"><button type="button" data-v="pc" aria-pressed="true">FL Studio (PC·Mac)</button><button type="button" data-v="mobile" aria-pressed="false">FL Studio Mobile</button></div></div>
+            <div class="seg" id="segTarget"><button type="button" data-v="pc" aria-pressed="true">FL Studio (PC·Mac)</button><button type="button" data-v="mobile" aria-pressed="false">FL Studio Mobile</button><button type="button" data-v="cubase" aria-pressed="false" class="wide">Cubase (큐베이스)</button></div></div>
           <div class="field"><span class="lab">트랙 나누기</span>
             <div class="seg" id="segSplit"><button type="button" data-v="split" aria-pressed="true">악기별 트랙</button><button type="button" data-v="merge" aria-pressed="false">한 트랙으로</button></div></div>
           <ul class="files" id="fileList"></ul>
@@ -1549,7 +1550,7 @@ function exportPlan(only){
   const files=[{name:`${base}.mid`,make:()=>midiFile(flatArr(),S.split,'Chord Progression')}];
   const on=S.layers.map((l,i)=>[l,i]).filter(([l])=>l.on);
   const groups=on.length+(S.mel.on?1:0)+(S.drum.on?1:0);
-  if(S.target==='pc'&&groups>1){
+  if(S.target!=='mobile'&&groups>1){
     let k=1;const nn=()=>String(k++).padStart(2,'0');
     on.forEach(([L,li])=>{const ls=S.layers.map((l,i)=>Object.assign({},l,{on:i===li}));files.push({name:`tracks/${nn()}_${instSlug(L.inst)}.mid`,make:()=>midiFile(flatArr({layers:ls,mel:false,drum:false}),true,instSlug(L.inst))});});
     if(S.mel.on)files.push({name:`tracks/${nn()}_melody.mid`,make:()=>midiFile(flatArr({layers:off,mel:true,drum:false}),true,'melody')});
@@ -1565,7 +1566,7 @@ function exportPlan(only){
     '기교 (MIDI에는 "FX 이름" 마커로도 표시):',ornText(),'',
     '참고: 베이스 슬라이드(glide)는 MIDI 음으로 표현할 수 없어서 마커로만 표시됩니다. FL Studio에서는 해당 위치 음에 Slide를 켜거나 3xOsc/808 플러그인의 포르타멘토를 쓰세요.'
   ].join('\n')+'\n'});
-  return {zipName:`${base}${S.target==='mobile'?'_mobile':''}.zip`,files};
+  return {zipName:`${base}${S.target==='mobile'?'_mobile':S.target==='cubase'?'_cubase':''}.zip`,files};
 }
 let DL=null;
 if(window.claude&&typeof window.claude.use==='function'){window.claude.use('downloads').then(d=>{DL=d;}).catch(()=>{DL=null;});}
@@ -1779,7 +1780,9 @@ function renderExport(){
   document.querySelectorAll('#segSplit button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.v==='split')===S.split));
   const plan=exportPlan();
   $('fileList').innerHTML=`<li>${plan.zipName}</li>`+plan.files.map(f=>`<li><span>└</span> ${f.name}</li>`).join('')+`<li><span>길이: ${nBars()}마디 × ${S.repeats}번 = ${nBars()*S.repeats}마디, 기교 ${S.orn.list.length}개 포함</span></li>`;
-  $('steps').innerHTML=S.target==='pc'
+  $('steps').innerHTML=S.target==='cubase'
+    ?`<li>zip 압축을 풉니다.</li><li>Cubase에서 <b>File(파일) → Import(가져오기) → MIDI File(MIDI 파일)</b>로 <b>${plan.files[0].name}</b>을 여세요. 새 프로젝트로 열지 묻으면 원하는 쪽을 고르면 됩니다.</li><li>템포 ${S.bpm} BPM이 템포 트랙에 들어가고, ${S.split?'악기·멜로디·드럼이 각각의 트랙으로 들어옵니다. 드럼은 10번 채널이라 드럼 음원(예: Groove Agent)에 연결하면 바로 맞아요.':'모든 음이 한 트랙에 들어오고 드럼만 10번 채널로 구분됩니다.'}</li><li>코드 이름과 기교 위치(FX …)를 마커로 보려면 <b>환경 설정 → MIDI → MIDI 파일</b>에서 마커 가져오기를 켜 두세요. 버전에 따라 이름이 조금 다를 수 있어요.</li><li>악기 하나만 쓰려면 <b>tracks</b> 폴더의 파일을 프로젝트 창으로 끌어다 놓으세요.</li>`
+    :S.target==='pc'
     ?`<li>zip 압축을 풉니다.</li><li>FL Studio에서 <b>File → Import → MIDI file</b>로 <b>${plan.files[0].name}</b>을 여세요. 악기·멜로디·드럼이 채널별로 들어옵니다.</li><li>하나만 쓰고 싶으면 <b>tracks</b> 폴더의 파일을 채널 랙의 원하는 악기(예: 808, FPC) 위로 끌어다 놓으세요.</li><li>코드 이름과 기교 위치(FX …)가 마커로 보입니다.</li>`
     :`<li>휴대폰의 '파일' 앱에서 zip을 눌러 압축을 풉니다.</li><li>FL Studio Mobile에서 메뉴의 <b>Import(가져오기) → MIDI</b>로 <b>${plan.files[0].name}</b>을 불러오세요. 앱 버전에 따라 메뉴 이름이 조금 다를 수 있어요.</li><li>${S.split?'악기·멜로디·드럼이 트랙별로 나뉘어 들어옵니다.':'모든 음이 한 트랙에 들어오고, 드럼만 10번 채널로 구분됩니다.'}</li>`;
 }
