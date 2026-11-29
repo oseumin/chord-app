@@ -1,0 +1,30 @@
+{
+ "name": "코드 진행 공방",
+ "short_name": "코드 진행",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#ECEFF3",
+ "theme_color": "#C43E2A",
+ "lang": "ko",
+ "description": "어울리는 코드 진행, 멜로디, 드럼을 만들고 FL Studio용 MIDI로 내려받는 앱",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
