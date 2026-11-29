@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
                 byte[] data = Base64.decode(base64, Base64.DEFAULT);
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
-                cv.put(MediaStore.Downloads.MIME_TYPE, "application/zip");
+                cv.put(MediaStore.Downloads.MIME_TYPE, name.endsWith(".pdf") ? "application/pdf" : "application/zip");
                 cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                 Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                 if (uri == null) return false;

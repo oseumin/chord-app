@@ -77,7 +77,7 @@ button{cursor:pointer}
 .field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .field label,.field .lab{font-size:12.5px;color:var(--muted);font-weight:600}
 .field.full{grid-column:1/-1}
-select,input[type=number]{background:var(--surface-2);border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-height:38px;width:100%;min-width:0}
+select,input[type=number],input[type=text]{background:var(--surface-2);border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-height:38px;width:100%;min-width:0}
 .info{grid-column:1/-1;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;color:var(--muted)}
 .info b{color:var(--fg);font-weight:600}
 .chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg);cursor:pointer}
@@ -259,6 +259,10 @@ select,input[type=number]{background:var(--surface-2);border:1px solid var(--lin
 .hqstat.ok{color:var(--teal)}
 .credit{max-width:1320px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 32px;font-size:12px;color:var(--muted)}
 .credit a{color:inherit}
+.score-parts{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
+.score-prev{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.score-prev img{width:100%;border:1px solid var(--line);border-radius:4px;background:#fff}
+.btn:disabled{opacity:.6;cursor:progress}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;font-weight:600;z-index:20;max-width:calc(100% - 32px)}
 </style>
 </head>
@@ -455,6 +459,27 @@ select,input[type=number]{background:var(--surface-2);border:1px solid var(--lin
           <div class="dl-fallback" id="dlFallback" hidden></div>
         </div>
       </section>
+
+      <section class="panel" aria-labelledby="scoreH">
+        <h2 id="scoreH">악보 PDF</h2>
+        <p class="lead">고른 파트를 오선 악보로 그려 PDF로 내려받습니다. 맨 위에 코드 이름이 붙고, 피아노는 큰보표(오른손·왼손)로 그려요.</p>
+        <div class="export-grid">
+          <div class="field"><label for="scTitle">악보 제목</label><input type="text" id="scTitle" maxlength="60" autocomplete="off"></div>
+          <div class="field"><label for="scBy">작곡·편곡 (선택)</label><input type="text" id="scBy" maxlength="40" autocomplete="off" placeholder="예: 작곡 홍길동"></div>
+          <div class="field"><span class="lab">넣을 파트 (여러 개 고를 수 있어요)</span><div class="score-parts" id="scoreParts"></div></div>
+          <div class="field"><label for="scPiano">피아노 악보 모양</label><select id="scPiano">
+            <option value="3">3단: 위 2줄 코드 + 3번째 줄 멜로디·기교</option><option value="2">2단: 코드만 (멜로디·기교는 따로 한 줄)</option></select></div>
+          <div class="field"><label for="scOrn">기교 표시</label><select id="scOrn">
+            <option value="with">음표에 함께 (tr, 턴, 꾸밈음, 필인·롤 표시)</option><option value="none">빼고 기본 음만</option></select></div>
+          <div class="field"><label for="scRange">길이</label><select id="scRange"><option value="all">반복 전체</option><option value="one">루프 한 번만</option></select></div>
+          <button class="btn primary big" id="scoreBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            PDF 악보 내려받기
+          </button>
+          <p class="dr-note" id="scoreStat"></p>
+          <div class="score-prev" id="scorePrev"></div>
+        </div>
+      </section>
     </aside>
   </div>
 </div>
@@ -469,7 +494,11 @@ const FLAT =['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
 const KEY_LABEL=['C','C♯/D♭','D','E♭','E','F','F♯/G♭','G','A♭','A','B♭','B'];
 const FLAT_MAJ=new Set([5,10,3,8,1,6]), FLAT_MIN=new Set([2,7,0,5,10,3]);
 const useFlats=()=>S.mode==='major'?FLAT_MAJ.has(S.key):FLAT_MIN.has(S.key);
-const pcName=pc=>(useFlats()?FLAT:SHARP)[((pc%12)+12)%12];
+// diatonic notes follow the key signature; borrowed notes take the accidental they function as (♭VII, ♭VI, ♯IV, raised 6th/7th in minor)
+function accPref(pc){const rel=(pc-S.key+12)%12,sc=S.mode==='major'?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10];
+  if(sc.includes(rel))return useFlats()?'b':'#';
+  return (S.mode==='major'?{1:'b',3:'b',6:'#',8:'b',10:'b'}:{1:'b',4:'#',6:'#',9:'#',11:'#'})[rel]||(useFlats()?'b':'#');}
+const pcName=pc=>{pc=((pc%12)+12)%12;return (accPref(pc)==='b'?FLAT:SHARP)[pc];};
 const mtof=m=>440*Math.pow(2,(m-69)/12);
 const Q={
   maj:{s:'',iv:[0,4,7],n:'메이저'}, min:{s:'m',iv:[0,3,7],n:'마이너'}, dim:{s:'dim',iv:[0,3,6],n:'디미니쉬'}, aug:{s:'aug',iv:[0,4,8],n:'오그먼트'},
@@ -1135,7 +1164,7 @@ function loopBase(opt){
   if(drum)n.push(...buildDrumNotes());
   return n;
 }
-function repNotes(r,base,drumOn){
+function repNotes(r,base,drumOn,forScore){
   let ns=base.map(x=>Object.assign({},x));
   const tot=totalBeats(),inR=(x,a,b)=>x.s>=a-1e-6&&x.s<b-1e-6;
   const dAdd=(k,s,v)=>{if(drumOn)ns.push({k:'drum',dr:k,m:DRUM_GM[k],s,d:.1,v:Math.min(1,v*S.drum.vol*1.1),l:-1});};
@@ -1173,6 +1202,9 @@ function repNotes(r,base,drumOn){
       default:{ // single-note melody ornaments
         const mel=ns.filter(x=>x.k==='mel'&&x.ci===o.ci);if(!mel.length)break;
         const pick=(arr)=>arr[Math.min(arr.length-1,Math.floor(o.r*arr.length))];
+        if(forScore){ // the score shows the symbol on the note instead of the played-out notes
+          const c=o.type==='trill'?mel.filter(x=>x.d>=.7):o.type==='turn'?mel.filter(x=>x.d>=.47):o.type==='grace'?mel.filter(x=>x.d>=.37):mel.filter(x=>x.s>=.5);
+          if(c.length){const N=o.type==='trill'?longest(c):pick(c);N.orn=o.type;}break;}
         if(o.type==='grace'){const c=mel.filter(x=>x.d>=.37);if(!c.length)break;const N=pick(c);
           ns.push(Object.assign({},N,{m:scaleStep(N.m,o.v%2?1:-1),d:.12,v:N.v*.8}));N.s+=.125;N.d-=.125;}
         else if(o.type==='trill'){const c=mel.filter(x=>x.d>=.7);if(!c.length)break;const N=longest(c),up=scaleStep(N.m,1),st=S.bpm>110?.25:.125;
@@ -1573,7 +1605,10 @@ if(window.claude&&typeof window.claude.use==='function'){window.claude.use('down
 async function doExport(only){
   if(!only&&!S.layers.some(l=>l.on)&&!S.drum.on&&!S.mel.on){toast('켜진 악기가 없어요.');return;}
   const plan=exportPlan(only);
-  const blob=makeZip(plan.files.map(f=>({name:f.name,data:f.make()})));
+  await saveBlob(plan.zipName,makeZip(plan.files.map(f=>({name:f.name,data:f.make()}))));
+}
+async function saveBlob(fname,blob){
+  const plan={zipName:fname};
   if(DL){
     try{await DL.save({filename:plan.zipName,data:blob});toast('저장했어요: '+plan.zipName);}
     catch(e){const c=e&&e.code;
@@ -1590,6 +1625,223 @@ async function doExport(only){
     const link=document.createElement('a');link.href=url;link.download=plan.zipName;link.textContent=plan.zipName;
     fb.append('다운로드가 시작되지 않으면 여기를 누르세요: ',link);
   }
+}
+
+/* ================= score PDF ================= */
+let LIBP=null;
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{s.remove();rej(new Error(src));};document.head.appendChild(s);});}
+function loadLibs(){
+  if(LIBP)return LIBP;
+  const one=(local,cdn,ok)=>ok()?Promise.resolve():loadScript(local).then(()=>{if(!ok())throw 0;}).catch(()=>loadScript(cdn));
+  LIBP=Promise.all([
+    one('lib/vexflow-bravura.js','https://cdn.jsdelivr.net/npm/vexflow@4.2.2/build/cjs/vexflow-bravura.js',()=>window.Vex&&Vex.Flow),
+    one('lib/jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',()=>window.jspdf&&jspdf.jsPDF)
+  ]).catch(e=>{LIBP=null;throw e;});
+  return LIBP;
+}
+const SC={sel:null,piano:'3',orn:'with',range:'all',title:'',by:''};
+const scoreTitle=()=>SC.title.trim()||`${genreLabel()} · ${keyLabel()}`;
+const KEYBOARD=new Set(['piano','epiano','organ','harp']);
+function scoreChoices(){
+  const out=[{k:'mel',n:'멜로디'+(S.mel.on?'':' (꺼짐)'),on:S.mel.on}];
+  S.layers.forEach((L,i)=>out.push({k:'L'+i,n:`${INST[L.inst].n} · ${PATS[L.pat]}`+(L.on?'':' (꺼짐)'),on:L.on}));
+  out.push({k:'drum',n:'드럼'+(S.drum.on?'':' (꺼짐)'),on:S.drum.on});
+  return out;
+}
+function defaultScoreSel(){return new Set(scoreChoices().filter(c=>c.on&&c.k!=='drum').map(c=>c.k));}
+// which staves to draw, grouped into parts (a piano part is braced)
+function scoreParts(){
+  const sel=SC.sel,parts=[];
+  const melStaff={label:'멜로디',clef:'treble',src:n=>n.k==='mel',mel:true};
+  const pianoIdx=S.layers.findIndex((L,i)=>sel.has('L'+i)&&KEYBOARD.has(L.inst)&&!L.pat.startsWith('bass'));
+  const melInPiano=SC.piano==='3'&&pianoIdx>=0&&sel.has('mel');
+  if(sel.has('mel')&&!melInPiano)parts.push({label:'멜로디',staves:[melStaff]});
+  S.layers.forEach((L,i)=>{
+    if(!sel.has('L'+i))return;const nm=INST[L.inst].n;
+    if(KEYBOARD.has(L.inst)&&!L.pat.startsWith('bass')){
+      const st=[{label:nm,clef:'treble',src:n=>n.l===i&&n.k!=='mel'&&n.m>=60},{label:'',clef:'bass',src:n=>n.l===i&&n.k!=='mel'&&n.m<60}];
+      if(melInPiano&&i===pianoIdx)st.push(Object.assign({},melStaff,{label:'멜로디·기교'}));
+      parts.push({label:nm,staves:st,brace:true});
+    } else parts.push({label:nm,staves:[{label:nm,clef:'auto',src:n=>n.l===i&&n.k!=='mel'}]});
+  });
+  if(sel.has('drum'))parts.push({label:'드럼',staves:[{label:'드럼',clef:'percussion',src:n=>n.k==='drum',drum:true}]});
+  return parts;
+}
+function scoreNotes(){
+  const opt={layers:S.layers.map((L,i)=>Object.assign({},L,{on:SC.sel.has('L'+i)})),mel:SC.sel.has('mel'),drum:SC.sel.has('drum')};
+  const base=loopBase(opt),R=SC.range==='all'?S.repeats:1,tot=totalBeats(),out=[];
+  for(let r=0;r<R;r++)repNotes(r,base,opt.drum,true).forEach(n=>{if(n.k!=='fx')out.push(Object.assign({},n,{s:n.s+r*tot}));});
+  if(SC.orn!=='with')out.forEach(n=>{delete n.orn;});
+  return {notes:out,R};
+}
+// spelling and key signature
+const SH_N=['c','c#','d','d#','e','f','f#','g','g#','a','a#','b'],FL_N=['c','db','d','eb','e','f','gb','g','ab','a','bb','b'];
+function keySpec(){const majPc=S.mode==='major'?S.key:(S.key+3)%12;const n=(useFlats()?FL_N:SH_N)[majPc];return n[0].toUpperCase()+(n[1]||'');}
+function keySigMap(){
+  const majPc=S.mode==='major'?S.key:(S.key+3)%12;
+  const sf={0:0,7:1,2:2,9:3,4:4,11:5,6:useFlats()?-6:6,1:-5,8:-4,3:-3,10:-2,5:-1}[majPc];const m={};
+  if(sf>0)'fcgdaeb'.slice(0,sf).split('').forEach(l=>m[l]='#');if(sf<0)'beadgcf'.slice(0,-sf).split('').forEach(l=>m[l]='b');return m;
+}
+function spell(midi){const nm=(accPref(midi%12)==='b'?FL_N:SH_N)[midi%12];return {l:nm[0],a:nm.slice(1),o:Math.floor(midi/12)-1};}
+// quantise notes of one staff onto a 16th grid and cut into notatable pieces per bar
+function okAt(p,v,rest){switch(v){case 16:return p===0;case 12:return !rest&&(p===0||p===4);case 8:return p%8===0||(!rest&&p===4);
+  case 6:return !rest&&p%2===0;case 4:return rest?p%4===0:p%2===0;case 3:return !rest&&p%2===0;case 2:return p%2===0;default:return true;}}
+function pieces(p,len,rest){const out=[];while(len>0){let v=[16,12,8,6,4,3,2,1].find(x=>x<=len&&p+x<=16&&okAt(p,x,rest))||1;out.push(v);p+=v;len-=v;}return out;}
+function staffBars(notes,bars,drum){
+  const total=bars*16,map=new Map();
+  notes.forEach(n=>{let q=Math.max(0,Math.round(n.s*4));if(q>=total)return;
+    const e=map.get(q)||{q,ms:new Set(),end:Infinity,orn:null,drs:new Set()};
+    e.ms.add(n.m);if(n.dr)e.drs.add(n.dr);e.end=Math.min(e.end,drum?q+4-(q%4):Math.max(q+1,Math.round((n.s+n.d)*4)));if(n.orn)e.orn=n.orn;map.set(q,e);});
+  const ev=[...map.values()].sort((a,b)=>a.q-b.q);
+  for(let i=0;i+1<ev.length;i++)ev[i].end=Math.min(ev[i].end,ev[i+1].q);
+  const seq=[];let pos=0;
+  ev.forEach(e=>{if(e.q>pos)seq.push({q:pos,len:e.q-pos,ms:null});const end=Math.min(e.end,total);seq.push({q:e.q,len:end-e.q,ms:[...e.ms].sort((a,b)=>a-b),drs:e.drs,orn:e.orn});pos=end;});
+  if(pos<total)seq.push({q:pos,len:total-pos,ms:null});
+  const out=Array.from({length:bars},()=>[]);
+  seq.forEach(it=>{let q=it.q,left=it.len,first=true;const made=[];
+    while(left>0){const b=Math.floor(q/16),p=q%16,take=Math.min(left,16-p);let pp=p;
+      pieces(p,take,!it.ms).forEach(v=>{const pc={bar:b,p:pp,len:v,ms:it.ms,drs:it.drs,orn:first?it.orn:null,tieIn:!first&&!!it.ms};out[b].push(pc);made.push(pc);first=false;pp+=v;});
+      q+=take;left-=take;}
+    if(it.ms&&!drum)for(let i=0;i+1<made.length;i++)made[i].tieOut=made[i+1];});
+  return out;
+}
+const DKEY={kick:'f/4',snare:'c/5',clap:'d/5',rim:'c/5/x2',hat:'g/5/x2',ohat:'g/5/x2',ride:'f/5/x2',crash:'a/5/x2',tomH:'e/5',tomL:'a/4'};
+const VDUR={16:'w',12:'h',8:'h',6:'q',4:'q',3:'8',2:'8',1:'16'};
+function makeVFNotes(pcs,clef,drum,ks,down){
+  const VF=Vex.Flow,state={};
+  const restKey=down?'e/4':{treble:'b/4',bass:'d/3',percussion:'b/4'}[clef];
+  return pcs.map(pc=>{
+    let n;const dur=VDUR[pc.len];
+    if(!pc.ms){
+      if(pc.len===16&&pc.p===0)n=new VF.StaveNote({clef,keys:[restKey],duration:'wr',align_center:true});
+      else n=new VF.StaveNote({clef,keys:[restKey],duration:dur+'r'});
+    } else if(drum){
+      const keys=[...new Set([...pc.drs].map(d=>DKEY[d]).filter(Boolean))];
+      n=new VF.StaveNote({clef:'percussion',keys:keys.length?keys:['c/5'],duration:dur,stem_direction:down?-1:1});
+    } else {
+      const sp=pc.ms.map(spell);
+      n=new VF.StaveNote({clef,keys:sp.map(x=>x.l+x.a+'/'+x.o),duration:dur,auto_stem:true});
+      sp.forEach((x,i)=>{const id=x.l+x.o;const cur=id in state?state[id]:(ks[x.l]||'');
+        if(!pc.tieIn&&x.a!==cur){n.addModifier(new VF.Accidental(x.a===''?'n':x.a),i);}state[id]=x.a;});
+      if(pc.orn==='trill')n.addModifier(new VF.Ornament('tr'),0);
+      if(pc.orn==='turn')n.addModifier(new VF.Ornament('turn'),0);
+      if(pc.orn==='grace'||pc.orn==='slide'){
+        const top=pc.ms[pc.ms.length-1];const gm=pc.orn==='grace'?[scaleStep(top,1)]:[top-2,top-1];
+        const gns=gm.map(m=>{const g=spell(m);return new VF.GraceNote({keys:[g.l+g.a+'/'+g.o],duration:gm.length>1?'16':'8',slash:gm.length===1,clef});});
+        const grp=new VF.GraceNoteGroup(gns,true);if(gns.length>1)grp.beamNotes();n.addModifier(grp,0);}
+    }
+    if([12,6,3].includes(pc.len))VF.Dot.buildAndAttach([n],{all:true});
+    pc.vf=n;return n;
+  });
+}
+const ORN_TAG={fill:'필인',snareroll:'스네어 롤',dropout:'멈춤',hatroll:'하이햇 롤',glide:'슬라이드',octjump:'옥타브',riser:'라이저',push:'당겨치기',intro:'인트로',melin:'멜로디 쉼',octup:'8va',run:'런'};
+function ornTags(R){
+  const tot=totalBeats(),out=[];if(SC.orn!=='with')return out;
+  S.orn.list.forEach(o=>{if(o.rep>=R||!ORN_TAG[o.type])return;
+    const cs=chordStart(o.ci),ce=cs+S.chords[o.ci].beats;
+    const at={fill:tot-1,dropout:Math.max(0,tot-2),hatroll:ce-1,run:tot-1,push:cs-.5,snareroll:S.chords[o.ci].bar*4,riser:S.chords[o.ci].bar*4,intro:0,melin:0,octup:0}[o.type];
+    const where={fill:'drum',snareroll:'drum',dropout:'drum',hatroll:'drum',glide:'bass',octjump:'bass',run:'mel',octup:'mel',melin:'mel'}[o.type]||'top';
+    out.push({b:o.rep*tot+(at==null?cs:at),t:ORN_TAG[o.type],where});});
+  return out;
+}
+async function renderScore(){
+  await loadLibs();
+  const VF=Vex.Flow,parts=scoreParts();if(!parts.length)throw new Error('none');
+  const {notes,R}=scoreNotes(),bars=nBars()*R,ks=keySigMap(),kspec=keySpec();
+  // resolve clefs and quantise every staff
+  const staves=[];parts.forEach((P,pi)=>P.staves.forEach((st,si)=>{
+    const ns=notes.filter(st.src);let clef=st.clef;
+    if(clef==='auto'){const avg=ns.length?ns.reduce((a,n)=>a+n.m,0)/ns.length:64;clef=avg<57?'bass':'treble';}
+    const hands=st.drum?ns.filter(n=>n.dr!=='kick'):ns,feet=st.drum?ns.filter(n=>n.dr==='kick'):null;
+    staves.push({part:P,pi,first:si===0,last:si===P.staves.length-1,label:st.label,clef,drum:!!st.drum,mel:!!st.mel,bars:staffBars(hands,bars,st.drum),bars2:feet&&staffBars(feet,bars,true)});}));
+  const W=1240,H=1754,SCALE=2,LM=178,RM=55,TOPY=130,STEP=112,PER=4,EXTRA=staves.length>0?70:0;
+  const sysH=34+staves.length*STEP+(new Set(staves.map(s=>s.pi)).size-1)*10+26;
+  const tags=ornTags(R),pages=[];let canvas,ctx,y;
+  const newPage=()=>{canvas=document.createElement('canvas');canvas.width=W*SCALE;canvas.height=H*SCALE;
+    const rd=new VF.Renderer(canvas,VF.Renderer.Backends.CANVAS);ctx=rd.getContext();ctx.scale(SCALE,SCALE);
+    ctx.setFillStyle('#ffffff');ctx.fillRect(0,0,W,H);ctx.setFillStyle('#000000');ctx.setStrokeStyle('#000000');
+    const c2=canvas.getContext('2d');c2.fillStyle='#000';c2.textBaseline='alphabetic';
+    if(!pages.length){c2.textAlign='center';c2.font='700 30px "IBM Plex Sans KR",sans-serif';c2.fillText(scoreTitle(),W/2,68);
+      c2.font='15px "IBM Plex Sans KR",sans-serif';c2.fillText((SC.title.trim()?`${genreLabel()} · ${keyLabel()}    `:'')+progText(),W/2,96);
+      c2.textAlign='left';c2.font='600 15px "IBM Plex Sans KR",sans-serif';c2.fillText(`♩ = ${S.bpm}`,LM,118);
+      c2.textAlign='right';c2.font='13px "IBM Plex Sans KR",sans-serif';c2.fillText(SC.by.trim()||'코드 진행 공방',W-RM,118);y=TOPY+10;}
+    else{c2.textAlign='center';c2.font='13px "IBM Plex Sans KR",sans-serif';c2.fillText(scoreTitle(),W/2,44);y=70;}
+    pages.push(canvas);
+    c2.textAlign='center';c2.font='12px "IBM Plex Sans KR",sans-serif';c2.fillText(String(pages.length),W/2,H-30);};
+  newPage();
+  const chordAtBar=[];{const tot=totalBeats();for(let r=0;r<R;r++){let b=0;S.chords.forEach(c=>{chordAtBar.push({b:r*tot+b,name:chordName(c)});b+=c.beats;});}}
+  for(let m0=0;m0<bars;m0+=PER){
+    if(y+sysH>H-60)newPage();
+    const c2=canvas.getContext('2d');const n=Math.min(PER,bars-m0),avail=W-LM-RM;
+    const colW=(avail-EXTRA)/PER;let sy=y+34;const rows=[];
+    staves.forEach((st,i)=>{if(i>0&&st.first)sy+=10;rows.push({st,y:sy});sy+=STEP;});
+    const tickX=rows.map(()=>[]);
+    for(let k=0;k<n;k++){
+      const m=m0+k,x=LM+(k?EXTRA+colW*k:0),w=colW+(k?0:EXTRA);
+      const vs=rows.map(r=>{const s=new VF.Stave(x,r.y-30,w);if(k===0){s.addClef(r.st.clef);if(!r.st.drum)s.addKeySignature(kspec);if(m===0)s.addTimeSignature('4/4');}
+        if(m===bars-1)s.setEndBarType(VF.Barline.type.END);return s;});
+      const startX=Math.max(...vs.map(s=>s.getNoteStartX()));vs.forEach(s=>s.setNoteStartX(startX));
+      const mk=nts=>new VF.Voice({num_beats:4,beat_value:4}).setMode(VF.Voice.Mode.SOFT).addTickables(nts);
+      const groups=rows.map(r=>{const g=[mk(makeVFNotes(r.st.bars[m],r.st.clef,r.st.drum,ks))];if(r.st.bars2)g.push(mk(makeVFNotes(r.st.bars2[m],r.st.clef,true,ks,true)));return g;});
+      const fmt=new VF.Formatter();groups.forEach(g=>fmt.joinVoices(g));fmt.format(groups.flat(),vs[0].getNoteEndX()-startX-14);
+      vs.forEach(s=>s.setContext(ctx).draw());
+      groups.forEach((g,i)=>{g.forEach((v,vi)=>{const nts=v.getTickables();
+        const beams=VF.Beam.generateBeams(nts,Object.assign({beam_rests:false},rows[i].st.drum?{stem_direction:vi?-1:1}:{}));
+        v.draw(ctx,vs[i]);beams.forEach(b=>b.setContext(ctx).draw());});
+        rows[i].st.bars[m].forEach(pc=>{tickX[i].push({b:m*4+pc.p/4,x:pc.vf.getAbsoluteX()+6});});
+        tickX[i].sort((a,b)=>a.b-b.b);});
+      // barline through each braced part
+      rows.forEach((r,i)=>{if(r.st.first&&!r.st.last){const j=rows.findIndex((q,qi)=>qi>i&&q.st.last&&q.st.pi===r.st.pi);
+        new VF.StaveConnector(vs[i],vs[j]).setType(VF.StaveConnector.type.SINGLE_RIGHT).setContext(ctx).draw();}});
+      if(k===0){new VF.StaveConnector(vs[0],vs[vs.length-1]).setType(VF.StaveConnector.type.SINGLE_LEFT).setContext(ctx).draw();
+        rows.forEach((r,i)=>{if(r.st.first&&r.st.part.brace){const j=rows.findIndex((q,qi)=>qi>i&&q.st.last&&q.st.pi===r.st.pi);
+          new VF.StaveConnector(vs[i],vs[j]).setType(VF.StaveConnector.type.BRACE).setContext(ctx).draw();}});}
+    }
+    // ties: within this system to the next note, or a half tie when it continues on the next line
+    rows.forEach(r=>{for(let m=m0;m<m0+n;m++)r.st.bars[m].forEach(pc=>{if(!pc.tieOut||!pc.vf)return;const idx=pc.ms.map((_,i)=>i);
+      const nx=pc.tieOut.bar<m0+n?pc.tieOut.vf:null;
+      try{new VF.StaveTie({first_note:pc.vf,last_note:nx,first_indices:idx,last_indices:idx}).setContext(ctx).draw();}catch(e){}});});
+    // chord symbols, labels and technique tags
+    const xAt=(i,b)=>{const t=tickX[i];if(!t.length)return LM+EXTRA;let a=t[0];for(const p of t){if(p.b<=b+1e-6)a=p;else{const f=(b-a.b)/Math.max(1e-6,p.b-a.b);return a.x+(p.x-a.x)*f;}}return a.x;};
+    c2.fillStyle='#000';c2.textAlign='left';c2.font='700 17px "IBM Plex Sans KR",sans-serif';
+    const dense=tickX.reduce((bi,t,i)=>t.length>tickX[bi].length?i:bi,0); // the busiest staff maps beats to x best
+    let lastEnd=-1e9,lift=0;chordAtBar.filter(c=>c.b>=m0*4-1e-6&&c.b<(m0+n)*4-1e-6).forEach(c=>{const x=xAt(dense,c.b)-4;
+      lift=x<lastEnd+6?(lift?0:18):0;c2.fillText(c.name,x,rows[0].y-40-lift);lastEnd=Math.max(lastEnd,x+c2.measureText(c.name).width);});
+    c2.font='italic 11px "IBM Plex Sans KR",sans-serif';c2.fillStyle='#333';c2.fillText(String(m0+1),LM-2,rows[0].y-56);
+    tags.filter(t=>t.b>=m0*4-1e-6&&t.b<(m0+n)*4-1e-6).forEach(t=>{
+      let i=t.where==='top'?0:rows.findIndex(r=>t.where==='drum'?r.st.drum:t.where==='mel'?r.st.mel:(r.st.clef==='bass'&&!r.st.drum));if(i<0)i=0;
+      c2.font='600 12px "IBM Plex Sans KR",sans-serif';c2.fillStyle='#8a2a1c';c2.fillText(t.t,xAt(t.where==='top'?dense:i,t.b)-2,rows[i].y-(i===0?24:30));});
+    c2.fillStyle='#000';c2.textAlign='right';c2.font='600 13px "IBM Plex Sans KR",sans-serif';
+    c2.font='600 12px "IBM Plex Sans KR",sans-serif';
+    rows.forEach(r=>{if(!r.st.label)return;let t=m0===0?r.st.label:r.st.label.replace(/\s*\(.*\)/,'').slice(0,5);
+      while(c2.measureText(t).width>LM-34&&t.length>2)t=t.slice(0,-1);c2.fillText(t,LM-(r.st.part.brace?24:8),r.y+12);});
+    y+=sysH;
+  }
+  return pages;
+}
+async function exportScore(){
+  const btn=$('scoreBtn');btn.disabled=true;const st=$('scoreStat');st.textContent='악보를 그리는 중이에요…';
+  try{
+    if(!SC.sel.size){st.textContent='넣을 파트를 하나 이상 고르세요.';return;}
+    const pages=await renderScore();
+    const pv=$('scorePrev');pv.innerHTML='';pages.forEach((c,i)=>{const im=document.createElement('img');im.src=c.toDataURL('image/jpeg',.85);im.alt=`악보 ${i+1}쪽`;pv.appendChild(im);});
+    const pdf=new jspdf.jsPDF({unit:'mm',format:'a4',compress:true});
+    pages.forEach((c,i)=>{if(i)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',.92),'JPEG',0,0,210,297);});
+    const safe=SC.title.trim().replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60);
+    const name=safe?`${safe}.pdf`:`${S.leaf}_${asciiKey()}_${S.bpm}bpm_score.pdf`;
+    st.textContent=`${pages.length}쪽 악보를 만들었어요.`;
+    await saveBlob(name,pdf.output('blob'));
+  }catch(e){console.error(e);st.textContent=String(e&&e.message||'').includes('vexflow')||String(e).includes('jspdf')?'악보 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.':'악보를 만들지 못했어요: '+(e&&e.message||e);}
+  finally{btn.disabled=false;}
+}
+function renderScorePanel(){
+  if(!SC.sel)SC.sel=defaultScoreSel();
+  const ch=scoreChoices();[...SC.sel].forEach(k=>{if(!ch.some(c=>c.k===k))SC.sel.delete(k);});
+  $('scoreParts').innerHTML=ch.map(c=>`<label class="chk"><input type="checkbox" data-k="${c.k}" ${SC.sel.has(c.k)?'checked':''}> ${c.n}</label>`).join('');
+  $('scTitle').placeholder=`${genreLabel()} · ${keyLabel()}`;if(document.activeElement!==$('scTitle'))$('scTitle').value=SC.title;
+  if(document.activeElement!==$('scBy'))$('scBy').value=SC.by;
+  $('scPiano').value=SC.piano;$('scOrn').value=SC.orn;$('scRange').value=SC.range;
+  $('scRange').options[0].textContent=`반복 전체 (${nBars()*S.repeats}마디, 기교 포함)`;$('scRange').options[1].textContent=`루프 한 번만 (${nBars()}마디)`;
 }
 
 /* ================= SVG drawing ================= */
@@ -1776,6 +2028,7 @@ function renderLayers(){
   $('bassMode').value=String(S.bassMode);$('bassReroll').hidden=S.bassMode!=='rand';
 }
 function renderExport(){
+  renderScorePanel();
   document.querySelectorAll('#segTarget button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.target));
   document.querySelectorAll('#segSplit button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.v==='split')===S.split));
   const plan=exportPlan();
@@ -1786,7 +2039,7 @@ function renderExport(){
     ?`<li>zip 압축을 풉니다.</li><li>FL Studio에서 <b>File → Import → MIDI file</b>로 <b>${plan.files[0].name}</b>을 여세요. 악기·멜로디·드럼이 채널별로 들어옵니다.</li><li>하나만 쓰고 싶으면 <b>tracks</b> 폴더의 파일을 채널 랙의 원하는 악기(예: 808, FPC) 위로 끌어다 놓으세요.</li><li>코드 이름과 기교 위치(FX …)가 마커로 보입니다.</li>`
     :`<li>휴대폰의 '파일' 앱에서 zip을 눌러 압축을 풉니다.</li><li>FL Studio Mobile에서 메뉴의 <b>Import(가져오기) → MIDI</b>로 <b>${plan.files[0].name}</b>을 불러오세요. 앱 버전에 따라 메뉴 이름이 조금 다를 수 있어요.</li><li>${S.split?'악기·멜로디·드럼이 트랙별로 나뉘어 들어옵니다.':'모든 음이 한 트랙에 들어오고, 드럼만 10번 채널로 구분됩니다.'}</li>`;
 }
-function renderAll(){preload();renderHQ();renderGenreInfo();renderMeta();renderBeat();renderBars();renderStage();renderMelody();renderLayers();renderOrn();renderExport();renderPlayBtn();}
+function renderAll(){SC.sel=null;preload();renderHQ();renderGenreInfo();renderMeta();renderBeat();renderBars();renderStage();renderMelody();renderLayers();renderOrn();renderExport();renderPlayBtn();}
 function selectChord(i,hear){S.active=i;document.querySelectorAll('.chord').forEach(e=>e.classList.toggle('sel',+e.dataset.i===i));renderStage();if(hear&&!PLAY)hearChord(i);}
 let TT=0;function toast(msg){const t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(TT);TT=setTimeout(()=>t.hidden=true,2800);}
 function afterChange(){preload();renderHQ();invalidate();renderMeta();renderBars();renderStage();renderOrn();renderExport();refreshPlay();}
@@ -1893,6 +2146,10 @@ $('layers').addEventListener('click',e=>{const b=e.target.closest('button[data-a
 $('segTarget').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.target=b.dataset.v;renderExport();};
 $('segSplit').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.split=b.dataset.v==='split';renderExport();};
 $('dlBtn').onclick=()=>doExport(null);
+$('scoreBtn').onclick=exportScore;
+$('scoreParts').onchange=e=>{const k=e.target.dataset.k;if(!k)return;if(e.target.checked)SC.sel.add(k);else SC.sel.delete(k);};
+$('scTitle').oninput=e=>{SC.title=e.target.value;};$('scBy').oninput=e=>{SC.by=e.target.value;};
+$('scPiano').onchange=e=>{SC.piano=e.target.value;};$('scOrn').onchange=e=>{SC.orn=e.target.value;};$('scRange').onchange=e=>{SC.range=e.target.value;};
 // screen mode: follow the device, or force light / dark
 function applyTheme(t){
   const root=document.documentElement;
