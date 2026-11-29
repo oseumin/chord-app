@@ -204,6 +204,10 @@ select,input[type=number],input[type=text]{background:var(--surface-2);border:1p
 /* ornaments */
 .orn-ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;margin-bottom:12px}
 .orn-ctl .field{min-width:120px}
+.comp{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.comp .field{min-width:220px;flex:1 1 220px}
+.comp .dr-note{flex-basis:100%}
+.rep-box .compline{font-size:12px;color:var(--teal);font-weight:600;margin:-2px 0 6px}
 .kinds{display:flex;flex-wrap:wrap;gap:6px 14px}
 .timeline{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 .rep-box{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--surface-2);min-width:0}
@@ -388,6 +392,18 @@ select,input[type=number],input[type=text]{background:var(--surface-2);border:1p
           <label class="chk"><input type="checkbox" data-k="bass" checked><span class="cat bass"></span>베이스 (슬라이드·옥타브)</label>
           <label class="chk"><input type="checkbox" data-k="mel" checked><span class="cat mel"></span>멜로디 (꾸밈음·트릴·런)</label>
           <label class="chk"><input type="checkbox" data-k="arr" checked><span class="cat arr"></span>편곡 (인트로·라이저·당겨치기)</label>
+        </div>
+        <div class="comp">
+          <label class="chk"><span class="sw"><input type="checkbox" id="compOn" checked aria-label="반주 주법 바꾸기"><span></span></span> 반주 주법 바꾸기 (코드 풀어 치기 · 스트로크)</label>
+          <div class="field"><label for="compStyle">주법</label><select id="compStyle">
+            <optgroup label="앱이 알아서 (반복마다 곡처럼 바뀜)">
+              <option value="auto">어울리게 자동</option><option value="simple">간단하게 자동</option><option value="fancy">화려하게 자동</option></optgroup>
+            <optgroup label="하나로 고정">
+              <option value="block">코드 길게 (기본)</option><option value="half">2분음표로 두 번</option><option value="roll">롤 (아래에서 위로 굴려 치기)</option>
+              <option value="broken">분산화음 (코드를 하나씩 풀어 치기)</option><option value="strum">스트로크 (기타처럼 긁어 치기)</option>
+              <option value="syncop">당김 리듬 컴핑</option><option value="pulse8">8비트 펌핑</option><option value="alberti">알베르티 (클래식 반주)</option>
+              <option value="sweep">16분 아르페지오 (화려하게)</option></optgroup></select></div>
+          <p class="dr-note">코드를 치는 악기만 바뀌어요. 베이스는 그대로 두고, 패드는 코드 악기가 패드뿐일 때만 바뀌어요.</p>
         </div>
         <ol class="timeline" id="ornList" style="margin-top:14px"></ol>
       </section>
@@ -635,7 +651,8 @@ const S={key:0,mode:'major',top:'pop',leaf:'pop',hs:'pop',harm:'auto',bpm:96,cho
   bassMode:'rand',autoSound:true,repeats:4,hq:true,
   drum:{on:true,mode:'auto',pat:'auto',kick:'auto',vol:.8,res:'pop8',grid:null,sw:0,custom:false},
   mel:{on:true,inst:'flute',style:'auto',res:'sing',oct:0,vol:.75,seed:7},
-  orn:{on:true,amount:'normal',kinds:{drum:true,bass:true,mel:true,arr:true},list:[]}};
+  orn:{on:true,amount:'normal',kinds:{drum:true,bass:true,mel:true,arr:true},list:[]},
+  comp:{on:true,style:'auto',plan:[]}};
 let LID=1;
 function chordInfo(ch){const n=DEG[S.mode][ch.node];const root=(S.key+n.off)%12;return {root,iv:Q[ch.q].iv,n};}
 function chordName(ch){const {root}=chordInfo(ch);return pcName(root)+Q[ch.q].s;}
@@ -854,7 +871,8 @@ const INST={
   '808':{n:'808 베이스',gm:39,pat:'bass808',oct:0}
 };
 const PATS={block:'코드 길게',pad:'패드 (이어서)',pulse:'4분 컴핑',stab:'스탭 (엇박)',arpUp:'아르페지오 ↑',arpUpDown:'아르페지오 ↑↓',alberti:'알베르티',strum:'스트럼',
-  bassRoot:'베이스 · 근음',bassRF:'베이스 · 근음-5도',bassOct:'베이스 · 옥타브 왕복',bassOff:'베이스 · 엇박 (하우스)',bass808:'808 · 킥 따라가기'};
+  bassRoot:'베이스 · 근음',bassRF:'베이스 · 근음-5도',bassOct:'베이스 · 옥타브 왕복',bassOff:'베이스 · 엇박 (하우스)',bass808:'808 · 킥 따라가기',
+  half:'2분음표 두 번',roll:'롤 (굴려 치기)',broken:'분산화음 (풀어 치기)',syncop:'당김 컴핑',pulse8:'8비트 펌핑',sweep:'16분 아르페지오'};
 const PRESETS=[
   {n:'피아노',l:[['piano','block',0]]},
   {n:'피아노 + 베이스',l:[['piano','pulse',0],['bass','bassRoot',0]]},
@@ -895,6 +913,17 @@ function patternNotes(L,li,ch,ci,info,voi,start,beats,out){
     case 'arpUp': eighths([...cm,cm[0]+12],.9,.66);break;
     case 'arpUpDown': {const up=[...cm,cm[0]+12];eighths(up.concat(up.slice(1,-1).reverse()),.9,.64);break;}
     case 'alberti': {const lo=cm[0],hi=cm[cm.length-1],mid=cm[Math.floor(cm.length/2)]===hi?cm[0]+12:cm[Math.floor(cm.length/2)];eighths([lo,hi,mid,hi],.5,.6);break;}
+    case 'half': for(let b=0;b<beats-1e-6;b+=2) cm.forEach(m=>push(m,b,Math.min(2,beats-b)*.95,b?.6:.72));break;
+    case 'roll': cm.forEach((m,j)=>push(m,j*.06,beats-j*.06,.68-j*.03));break;
+    case 'broken': { // hold the lowest note, then walk the rest of the chord up and down in 8ths
+      const lo=cm[0],up=cm.slice(1).concat([cm[0]+12]),seq=up.concat(up.slice(0,-1).reverse());push(lo,0,beats,.66);
+      let k=0;for(let s=.5;s<beats-1e-6;s+=.5){push(seq[k%seq.length],s,.95,.56);k++;}break;}
+    case 'syncop': {const hits=beats>=4?[0,1.5,3]:beats>=2?[0,1.5]:[0];
+      hits.forEach((h,j)=>{const e=j+1<hits.length?hits[j+1]:beats;cm.forEach(m=>push(m,h,(e-h)*.85,j?.62:.74));});break;}
+    case 'pulse8': for(let s=0;s<beats-1e-6;s+=.5) cm.forEach(m=>push(m,s,.42,s%1===0?.7:.5));break;
+    case 'sweep': { // two-octave 16th arpeggio that climbs and falls back
+      const up=cm.concat(cm.map(m=>m+12)).filter(m=>m<=96),seq=up.concat(up.slice(1,-1).reverse());
+      let k=0;for(let s=0;s<beats-1e-6;s+=.25){push(seq[k%seq.length],s,.3,k%4===0?.66:.5);k++;}break;}
     case 'strum':
       for(let b=0;b<beats;b++){
         cm.forEach((m,j)=>push(m,b+j*.025,1-j*.025,.72-j*.02));
@@ -1124,7 +1153,34 @@ const ORN_FAM={
   jazz:{fill:1,grace:2,turn:1.5,trill:1,slide:1.5,run:1.5,octjump:.3,melin:.5},
   epic:{snareroll:1.5,riser:1.5,fill:1.5,trill:1,run:1,octup:1,intro:1,melin:1}
 };
+// how the chord instruments are played in each repeat, so the loop develops like a song
+const COMP_N={keep:'원래 패턴',block:'코드 길게',half:'2분음표 두 번',roll:'롤',broken:'분산화음',strum:'스트로크',syncop:'당김 컴핑',pulse8:'8비트 펌핑',alberti:'알베르티',sweep:'16분 아르페지오'};
+const COMP_PLANS={
+  simple:{any:[['block','half','roll','block'],['roll','block','half','roll'],['half','half','block','roll']]},
+  auto:{pop:[['roll','broken','strum','pulse8'],['broken','broken','syncop','strum'],['keep','broken','pulse8','strum']],
+    ballad:[['roll','broken','broken','strum'],['broken','roll','alberti','broken']],
+    jazz:[['keep','syncop','broken','syncop'],['roll','syncop','syncop','broken']],
+    hiphop:[['keep','keep','syncop','keep'],['keep','syncop','keep','syncop']],
+    trap:[['keep','keep','roll','keep'],['keep','roll','keep','keep']],
+    phonk:[['keep','keep','syncop','keep'],['keep','syncop','syncop','keep']],
+    house:[['keep','syncop','pulse8','syncop'],['syncop','keep','pulse8','pulse8']],
+    epic:[['roll','broken','pulse8','pulse8'],['broken','roll','pulse8','broken']]},
+  fancy:{pop:[['broken','sweep','strum','sweep'],['roll','broken','sweep','pulse8']],
+    ballad:[['broken','sweep','broken','sweep'],['roll','sweep','alberti','sweep']],
+    jazz:[['syncop','sweep','broken','sweep']],hiphop:[['roll','syncop','sweep','syncop']],trap:[['roll','sweep','roll','sweep']],
+    phonk:[['syncop','sweep','syncop','sweep']],house:[['syncop','pulse8','sweep','pulse8']],epic:[['broken','sweep','pulse8','sweep']]}
+};
+const COMP_PAT=new Set(['block','pulse','stab','strum','arpUp','arpUpDown','alberti','half','roll','broken','syncop','pulse8','sweep']);
+function makeCompPlan(){
+  const lvl=['auto','simple','fancy'].includes(S.comp.style)?S.comp.style:null,R=S.repeats;
+  if(!lvl){S.comp.plan=Array(R).fill(S.comp.style);return;}
+  const fam=SUB[S.leaf].fam,key=(S.leaf==='ballad'||S.leaf==='classical')?'ballad':fam,tbl=COMP_PLANS[lvl];
+  const plan=rnd(tbl[key]||tbl.any||tbl.pop);
+  S.comp.plan=Array.from({length:R},(_,r)=>plan[R===1?1:Math.min(plan.length-1,Math.round(r*(plan.length-1)/(R-1)))]);
+}
+const compAt=r=>S.comp.on?(S.comp.plan[r]||'keep'):'keep';
 function makeOrnaments(){
+  makeCompPlan();
   const L=[];S.orn.list=L;if(!S.orn.on||!S.chords.length)return;
   const R=S.repeats,n=S.chords.length,W=ORN_FAM[SUB[S.leaf].fam]||{},A={few:.5,normal:1,many:1.8}[S.orn.amount],K=S.orn.kinds;
   const has={drum:S.drum.on,bass:hasBassLayer(),mel:S.mel.on};
@@ -1219,7 +1275,14 @@ function repNotes(r,base,drumOn,forScore){
   }
   return ns.sort((a,b)=>a.s-b.s||a.m-b.m);
 }
-function arrangement(opt){const base=loopBase(opt);const drumOn=opt&&opt.drum!=null?opt.drum:S.drum.on;return Array.from({length:S.repeats},(_,r)=>repNotes(r,base,drumOn));}
+// one base loop per playing style, with chord instruments switched to that style
+function baseMaker(opt){opt=opt||{};const cache={};
+  const src=opt.layers||S.layers;
+  // songs whose only chord instrument is a pad (trap, tech house) let the pad take the style instead
+  const ok=src.some(L=>L.on&&COMP_PAT.has(L.pat))?(L=>COMP_PAT.has(L.pat)):(L=>L.pat==='pad');
+  return st=>{if(!cache[st]){const layers=src.map(L=>st!=='keep'&&ok(L)?Object.assign({},L,{pat:st}):L);
+    cache[st]=loopBase(Object.assign({},opt,{layers}));}return cache[st];};}
+function arrangement(opt){const baseFor=baseMaker(opt);const drumOn=opt&&opt.drum!=null?opt.drum:S.drum.on;return Array.from({length:S.repeats},(_,r)=>repNotes(r,baseFor(compAt(r)),drumOn));}
 
 /* ================= sampled instruments ================= */
 // FluidR3 GM samples, one every 3-4 semitones; neighbours are pitch-shifted
@@ -1595,6 +1658,7 @@ function exportPlan(only){
     S.mel.on?`멜로디: ${INST[S.mel.inst].n} (${MEL_STYLES[S.mel.res]})`:'멜로디: 끔',
     S.drum.on?`드럼: ${DRUMS[S.drum.res].n} 기반 · ${{auto:'어울리게 자동',rand:'랜덤',manual:'직접 찍은 패턴'}[S.drum.mode]} (MIDI 10번 채널)`:'드럼: 끔',
     `베이스 칠 횟수(코드별): ${S.chords.map(c=>c.bh).join(' ')}`,'',
+    S.comp.on?`반주 주법 (반복마다): ${Array.from({length:S.repeats},(_,r)=>`${r+1}번 ${COMP_N[compAt(r)]}`).join(' · ')}`:'반주 주법: 원래 패턴 그대로','',
     '기교 (MIDI에는 "FX 이름" 마커로도 표시):',ornText(),'',
     '참고: 베이스 슬라이드(glide)는 MIDI 음으로 표현할 수 없어서 마커로만 표시됩니다. FL Studio에서는 해당 위치 음에 Slide를 켜거나 3xOsc/808 플러그인의 포르타멘토를 쓰세요.'
   ].join('\n')+'\n'});
@@ -1669,8 +1733,8 @@ function scoreParts(){
 }
 function scoreNotes(){
   const opt={layers:S.layers.map((L,i)=>Object.assign({},L,{on:SC.sel.has('L'+i)})),mel:SC.sel.has('mel'),drum:SC.sel.has('drum')};
-  const base=loopBase(opt),R=SC.range==='all'?S.repeats:1,tot=totalBeats(),out=[];
-  for(let r=0;r<R;r++)repNotes(r,base,opt.drum,true).forEach(n=>{if(n.k!=='fx')out.push(Object.assign({},n,{s:n.s+r*tot}));});
+  const baseFor=baseMaker(opt),R=SC.range==='all'?S.repeats:1,tot=totalBeats(),out=[];
+  for(let r=0;r<R;r++)repNotes(r,baseFor(compAt(r)),opt.drum,true).forEach(n=>{if(n.k!=='fx')out.push(Object.assign({},n,{s:n.s+r*tot}));});
   if(SC.orn!=='with')out.forEach(n=>{delete n.orn;});
   return {notes:out,R};
 }
@@ -1999,11 +2063,12 @@ function renderOrn(){
   $('ornOn').checked=S.orn.on;$('ornAmt').value=S.orn.amount;$('repSel').value=String(S.repeats);
   document.querySelectorAll('#kinds input').forEach(i=>i.checked=S.orn.kinds[i.dataset.k]);
   const host=$('ornList');
-  if(!S.orn.on){host.innerHTML='<li class="empty" style="color:var(--muted);font-size:13px">기교가 꺼져 있어요. 반복마다 똑같이 연주합니다.</li>';return;}
+  $('compOn').checked=S.comp.on;$('compStyle').value=S.comp.style;$('compStyle').disabled=!S.comp.on;
+  if(!S.orn.on&&!S.comp.on){host.innerHTML='<li class="empty" style="color:var(--muted);font-size:13px">기교와 반주 주법이 꺼져 있어요. 반복마다 똑같이 연주합니다.</li>';return;}
   let h='';
   for(let r=0;r<S.repeats;r++){
     const os=S.orn.list.filter(o=>o.rep===r);
-    h+=`<li class="rep-box" data-r="${r}"><h3>${r+1}번째 반복<span>${r*nBars()+1}–${(r+1)*nBars()}마디</span></h3>`;
+    h+=`<li class="rep-box" data-r="${r}"><h3>${r+1}번째 반복<span>${r*nBars()+1}–${(r+1)*nBars()}마디</span></h3>`+(S.comp.on?`<div class="compline">반주: ${COMP_N[compAt(r)]}</div>`:'');
     h+=os.length?'<ul>'+os.map(o=>{const c=S.chords[o.ci];const where=['intro','melin','octup'].includes(o.type)?'반복 전체':`${c.bar+1}마디 ${chordName(c)}`;
       return `<li title="${ORN[o.type].d}"><span class="cat ${ORN[o.type].c}"></span><span><span class="t">${ORN[o.type].n}</span> <span class="w">${where}</span></span></li>`;}).join('')+'</ul>':'<div class="empty">기교 없이 기본 패턴</div>';
     h+='</li>';
@@ -2126,6 +2191,8 @@ $('ornOn').onchange=e=>{S.orn.on=e.target.checked;makeOrnaments();afterChange();
 $('ornAmt').onchange=e=>{S.orn.amount=e.target.value;makeOrnaments();afterChange();};
 $('repSel').onchange=e=>{S.repeats=+e.target.value;makeOrnaments();afterChange();};
 $('kinds').onchange=e=>{const k=e.target.dataset.k;if(!k)return;S.orn.kinds[k]=e.target.checked;makeOrnaments();afterChange();};
+$('compOn').onchange=e=>{S.comp.on=e.target.checked;afterChange();toast(S.comp.on?'반복마다 반주 주법이 바뀌어요.':'원래 패턴 그대로 연주해요.');};
+$('compStyle').onchange=e=>{S.comp.style=e.target.value;makeCompPlan();afterChange();};
 $('ornReroll').onclick=()=>{makeOrnaments();afterChange();toast(`기교 ${S.orn.list.length}개를 새로 배치했어요.`);};
 // layers
 $('presets').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;setPreset(PRESETS[+b.dataset.p]);manualEdit();preload();renderHQ();makeOrnaments();renderLayers();renderBars();renderStage();renderOrn();renderExport();refreshPlay();};
