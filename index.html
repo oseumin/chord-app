@@ -99,7 +99,15 @@ select,input[type=number]{background:var(--surface-2);border:1px solid var(--lin
 .beat-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .beat-tools select{width:auto;min-height:34px;padding:5px 8px;font-size:13px}
 .grid-wrap{overflow-x:auto;padding-bottom:4px}
-.bgrid{display:grid;grid-template-columns:52px repeat(16,minmax(13px,1fr));gap:3px;min-width:300px}
+.dr-mode{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.seg.seg3{grid-template-columns:repeat(3,1fr)}
+.dr-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dr-opts select{min-height:34px;padding:5px 8px;font-size:13px}
+.dr-note{margin:0;font-size:12.5px;color:var(--muted)}
+.rowbtn{border:none;background:transparent;color:var(--muted);width:22px;height:22px;border-radius:5px;display:inline-grid;place-items:center;padding:0;margin-left:2px;flex:none}
+.rowbtn:hover{background:var(--surface-2);color:var(--fg)}
+.rowbtn svg{width:13px;height:13px}
+.bgrid{display:grid;grid-template-columns:74px repeat(16,minmax(13px,1fr));gap:2px;min-width:300px}
 .bgrid .lbl{font-size:11.5px;font-weight:600;color:var(--muted);display:flex;align-items:center;white-space:nowrap;overflow:hidden}
 .bgrid .num{font-family:var(--font-mono);font-size:9.5px;color:var(--muted);text-align:center}
 .cell{height:28px;border-radius:4px;border:1px solid var(--line);background:var(--surface-2);padding:0;position:relative;display:grid;place-items:center;font-family:var(--font-mono);font-size:10px;line-height:1;color:var(--accent-ink)}
@@ -278,16 +286,26 @@ select,input[type=number]{background:var(--surface-2);border:1px solid var(--lin
       <section class="panel beat" aria-labelledby="beatH">
         <div class="beat-head">
           <div><h2 id="beatH">비트 찍기</h2>
-            <p class="lead">칸을 눌러 드럼을 찍으세요. 누를 때마다 <b>세게 → 약하게 → 1/32 롤 → 셋잇단 롤 → 지우기</b> 순서로 바뀝니다. 808 베이스는 킥이 찍힌 자리를 따라 칩니다.</p></div>
+            <p class="lead">드럼을 어떻게 만들지 고르세요. <b>어울리게 자동</b>은 장르 패턴을 코드가 바뀌는 자리에 맞춰 다듬고, <b>랜덤</b>은 장르 규칙 안에서 새 패턴을 뽑고, <b>직접 찍기</b>는 칸을 눌러 원하는 대로 찍습니다. 칸은 누를 때마다 세게 → 약하게 → 1/32 롤 → 셋잇단 롤 → 지우기 순서로 바뀌어요.</p></div>
           <div class="beat-tools">
             <label class="sw" title="드럼 켜기/끄기"><input type="checkbox" id="drOn" checked aria-label="드럼 켜기"><span></span></label>
-            <select id="drPat" aria-label="드럼 패턴"></select>
           </div>
+        </div>
+        <div class="dr-mode">
+          <div class="seg seg3" id="drMode" role="group" aria-label="드럼 만드는 방법">
+            <button type="button" data-v="auto" aria-pressed="true">어울리게 자동</button><button type="button" data-v="rand" aria-pressed="false">랜덤</button><button type="button" data-v="manual" aria-pressed="false">직접 찍기</button>
+          </div>
+          <div class="dr-opts">
+            <div class="field"><label for="drPat">기본 스타일</label><select id="drPat"></select></div>
+            <div class="field"><label for="drKick">킥 소리</label><select id="drKick">
+              <option value="auto">자동 (장르에 맞게)</option><option value="punch">짧고 단단하게 (펀치)</option><option value="boom">길게 울리는 808 붐</option><option value="soft">부드럽고 둥글게</option></select></div>
+          </div>
+          <p class="dr-note" id="drNote"></p>
         </div>
         <div class="grid-wrap"><div class="bgrid" id="bgrid"></div></div>
         <div class="beat-foot">
-          <button class="btn sm" type="button" id="drMutate">랜덤 변형</button>
-          <button class="btn sm" type="button" id="drReset">장르 기본값</button>
+          <button class="btn sm" type="button" id="drAgain">다시 뽑기</button>
+          <button class="btn sm" type="button" id="drMutate">조금 변형</button>
           <button class="btn sm ghost" type="button" id="drClear">비우기</button>
           <select id="drAddRow" aria-label="드럼 줄 추가"></select>
           <label class="eyebrow" for="drVol">볼륨</label><input id="drVol" type="range" min="0" max="1" step="0.05" value="0.8">
@@ -573,7 +591,7 @@ function pickQuality(id){
 /* ================= state ================= */
 const S={key:0,mode:'major',top:'pop',leaf:'pop',hs:'pop',harm:'auto',bpm:96,chords:[],view:'piano',active:0,loop:true,target:'pc',split:true,layers:[],
   bassMode:'rand',autoSound:true,repeats:4,hq:true,
-  drum:{on:true,pat:'auto',vol:.8,res:'pop8',grid:null,sw:0,custom:false},
+  drum:{on:true,mode:'auto',pat:'auto',kick:'auto',vol:.8,res:'pop8',grid:null,sw:0,custom:false},
   mel:{on:true,inst:'flute',style:'auto',res:'sing',oct:0,vol:.75,seed:7},
   orn:{on:true,amount:'normal',kinds:{drum:true,bass:true,mel:true,arr:true},list:[]}};
 let LID=1;
@@ -642,7 +660,7 @@ function applySound(){
   const sp=SUB[S.leaf];
   setBpm(randInt(sp.bpm[0],sp.bpm[1]));
   S.layers=sp.layers.map(([inst,pat,oct])=>({id:LID++,inst,pat,oct,vol:.8,on:true}));
-  S.drum.on=!!sp.drum;S.drum.pat='auto';S.drum.custom=false;
+  S.drum.on=!!sp.drum;S.drum.pat='auto';
   S.mel.inst=sp.melInst;S.mel.style='auto';S.mel.oct=0;
 }
 function generate(){
@@ -667,7 +685,7 @@ function generate(){
   const n=S.chords.length;
   if(n>=2&&S.harm==='auto'&&S.hs==='classical'){const p=S.chords[n-2];if(p.node==='V'&&!p.locked)p.q='7';}
   S.chords.forEach(rollBass);
-  if(!S.drum.custom||S.autoSound) resolveDrum();
+  resolveDrum();
   resolveMel();S.mel.seed=Math.floor(Math.random()*1e9);
   S.active=0;invalidate();makeOrnaments();
 }
@@ -878,9 +896,79 @@ const DRUMS={
 const VOICES=['crash','ride','ohat','hat','clap','snare','rim','tomH','tomL','kick'];
 const VLAB={kick:'킥',snare:'스네어',clap:'클랩',rim:'림',hat:'하이햇',ohat:'오픈햇',ride:'라이드',crash:'크래시',tomH:'하이탐',tomL:'로우탐'};
 const DRUM_GM={kick:36,rim:37,snare:38,clap:39,hat:42,tomL:45,ohat:46,crash:49,tomH:50,ride:51};
+// which rhythmic family a drum style belongs to
+const DFAM={pop8:'pop',rock:'pop',ballad:'pop',jazz:'jazz',cinematic:'cine',boombap:'boom',lofihh:'boom',trap:'half',rage:'half',drill:'half',memphis:'half',
+  deephouse:'four',classichouse:'four',techhouse:'four',drift:'phonk',brazil:'phonk'};
+// random-generation rules per family: kick probability per 16th step, backbeat steps, backbeat voice
+const DRULE={
+  pop:{kick:[1,0,.12,.15,0,0,.25,.12,.6,0,.5,.12,0,0,.3,.1],back:[4,12],sn:'snare'},
+  boom:{kick:[1,0,.1,.3,0,0,.25,.55,.2,.15,.55,.1,0,0,.25,.15],back:[4,12],sn:'snare'},
+  half:{kick:[1,0,.2,.35,0,.15,.4,.45,0,.2,.45,.25,.1,.2,.35,.15],back:[8],sn:'clap'},
+  four:{kick:[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],back:[4,12],sn:'clap'},
+  phonk:{kick:[1,0,.2,.3,0,0,.5,.2,.5,0,.5,.2,0,.1,.3,.1],back:[4,12],sn:'clap'},
+  jazz:{kick:[.6,0,0,0,0,0,0,0,.4,0,0,0,0,0,0,.15],back:[4,12],sn:'hat'},
+  cine:{kick:[1,0,0,.2,0,0,.3,0,.7,0,.2,0,0,0,.3,0],back:[],sn:'tomL'}
+};
+const dfam=()=>DFAM[S.drum.res]||'pop';
+const setStep=(str,i,c)=>str.slice(0,i)+c+str.slice(i+1);
+// steps inside a bar where chords change, weighted by how many bars do it
+function changeSteps(){const cnt=new Array(16).fill(0);let b=0;S.chords.forEach(c=>{cnt[Math.round((b%4)*4)%16]++;b+=c.beats;});return cnt;}
+function backSteps(g){const out=[];['snare','clap'].forEach(k=>{if(g[k])for(let i=0;i<16;i++)if(g[k][i]==='x')out.push(i);});return out;}
+// 어울리게 자동: genre template, then fitted to this progression
+function smartGrid(){
+  const g=Object.assign({},DRUMS[S.drum.res].p),fam=dfam();
+  if(!g.kick||fam==='four')return g;
+  let k=g.kick;const back=backSteps(g),ch=changeSteps(),nb=Math.max(1,nBars());
+  k=setStep(k,0,'x');
+  // a chord that lands mid-bar gets a kick under it, or an 8th before it when the snare already owns that step
+  for(const st of [4,8,12]){if(ch[st]<Math.max(1,nb/3))continue;
+    if(!back.includes(st))k=setStep(k,st,'x');else if(k[st-2]==='.')k=setStep(k,st-2,'x');}
+  // kicks stacked on the backbeat blur it, except in four-on-the-floor
+  back.forEach(st=>{if(st)k=setStep(k,st,'.');});
+  // no more than two kicks in a row of 16ths
+  for(let i=2;i<16;i++)if(k[i]!=='.'&&k[i-1]!=='.'&&k[i-2]!=='.')k=setStep(k,i,'.');
+  g.kick=k;return g;
+}
+// 랜덤: a fresh pattern drawn from the family's rules
+function randomGrid(){
+  const fam=dfam(),W=DRULE[fam],g={};const P=p=>Math.random()<p;
+  if(fam==='jazz'){g.ride=rnd(['x...x.o.x...x.o.','x...x.ox x...x.o.'.replace(' ',''),'x...x.o.x.o.x.o.']);g.hat='....x.......x...';
+    let k='................';for(let i=0;i<16;i++)if(P(W.kick[i]))k=setStep(k,i,'o');g.kick=k;
+    if(P(.4)){let sn='................';sn=setStep(sn,rnd([6,10,14,7,11]),'o');g.snare=sn;}return g;}
+  if(fam==='cine'){let k='................',tl='................',th='................';
+    for(let i=0;i<16;i++){if(P(W.kick[i]))k=setStep(k,i,'x');if(i%2===0&&P(.35))tl=setStep(tl,i,P(.7)?'x':'o');else if(P(.12))th=setStep(th,i,'x');}
+    g.kick=setStep(k,0,'x');g.tomL=tl;g.tomH=th;return g;}
+  let k='................';
+  for(let i=0;i<16;i++){if(W.back.includes(i)&&fam!=='four')continue;if(P(W.kick[i]))k=setStep(k,i,fam!=='four'&&i&&P(.2)?'o':'x');}
+  k=setStep(k,0,'x');
+  for(let i=2;i<16;i++)if(k[i]!=='.'&&k[i-1]!=='.'&&k[i-2]!=='.')k=setStep(k,i,'.');
+  let cnt=[...k].filter(c=>c!=='.').length;
+  while(cnt<3&&fam!=='four'){const i=rnd([6,7,8,10,11]);if(k[i]==='.'&&!W.back.includes(i)){k=setStep(k,i,'x');cnt++;}}
+  g.kick=k;
+  let sn='................';W.back.forEach(i=>sn=setStep(sn,i,'x'));
+  if(fam!=='four'){const ghosts=[3,7,9,11,14,15].filter(i=>!W.back.includes(i)&&k[i]==='.');for(const i of ghosts)if(P(.13))sn=setStep(sn,i,'o');}
+  if(fam==='half'&&P(.35)){const i=rnd([14,15,13]);if(k[i]==='.')sn=setStep(sn,i,'x');} // drill-style second snare
+  g[W.sn]=sn;
+  let h;
+  if(fam==='four'){g.ohat='..x...x...x...x.';h=P(.6)?'.o.o.o.o.o.o.o.o':'o...o...o...o...';}
+  else if(fam==='half'||fam==='phonk'){h=rnd(['x.x.x.x.x.x.x.x.','xoxoxoxoxoxoxoxo','x.x.xox.x.x.xox.']);
+    for(let j=0;j<2;j++)if(P(.55)){const i=rnd([6,7,13,14,15]);h=setStep(h,i,rnd(['r','t']));}}
+  else h=rnd(['x.o.x.o.x.o.x.o.','x.x.x.x.x.x.x.x.','x.o.x.o.x.o.x.oo']);
+  g.hat=h;
+  if(fam==='pop'&&P(.3)){g.ohat='..............x.';g.hat=setStep(g.hat,14,'.');}
+  return g;
+}
 function resolveDrum(){
-  const p=S.drum.pat;S.drum.res=p==='auto'?(SUB[S.leaf].drum||'pop8'):p==='rand'?rnd(Object.keys(DRUMS)):p;
-  const d=DRUMS[S.drum.res];S.drum.grid=Object.assign({},d.p);S.drum.sw=d.sw;S.drum.custom=false;
+  const p=S.drum.pat;S.drum.res=p==='auto'||p==='rand'?(SUB[S.leaf].drum||'pop8'):p;
+  S.drum.sw=DRUMS[S.drum.res].sw;
+  if(S.drum.mode==='manual'&&S.drum.grid)return;   // keep what the user drew
+  S.drum.grid=S.drum.mode==='rand'?randomGrid():smartGrid();S.drum.custom=S.drum.mode!=='auto';
+}
+function kickType(){
+  if(S.drum.kick!=='auto')return S.drum.kick;
+  const f=dfam(),has808=S.layers.some(l=>l.on&&l.pat==='bass808');
+  if(f==='half'||f==='phonk')return has808?'punch':'boom';   // a long 808 bass already owns the low end
+  return f==='four'||f==='pop'?'punch':'soft';
 }
 function buildDrumNotes(){
   const out=[];const g=S.drum.grid||{},sw=S.drum.sw||0,vol=S.drum.vol;
@@ -1264,9 +1352,16 @@ function playDrum(k,t,v,bus){
   const metal=(dur,peak,bp,hp)=>{const b=filt('bandpass',bp,.8),h=filt('highpass',hp,.7);b.connect(h);h.connect(envG(out,t,peak,dur));
     HAT_R.forEach(r=>{const o=AC.createOscillator();o.type='square';o.frequency.value=40*r*1.0;o.connect(b);o.start(t);o.stop(t+dur+.02);});};
   switch(k){
-    case 'kick':{const sh=AC.createWaveShaper();sh.curve=distCurve(1.6);const g=envG(out,t,v*.95,.5);sh.connect(g);
-      const o=AC.createOscillator();o.frequency.setValueAtTime(160,t);o.frequency.exponentialRampToValueAtTime(52,t+.06);o.frequency.exponentialRampToValueAtTime(44,t+.4);o.connect(sh);o.start(t);o.stop(t+.52);
-      nz('highpass',2500,.7,.012,v*.35);tone('triangle',900,200,.015,v*.2,.012);break;}
+    case 'kick':{
+      const K={punch:{f0:170,f1:56,f2:50,drop:.035,dec:.32,dist:1.15,click:.22,lp:5000},
+               boom:{f0:130,f1:47,f2:42,drop:.05,dec:1.0,dist:2,click:.12,lp:3000},
+               soft:{f0:120,f1:58,f2:54,drop:.05,dec:.3,dist:1,click:0,lp:1400}}[kickType()];
+      const lp=filt('lowpass',K.lp,.7);const sh=AC.createWaveShaper();sh.curve=distCurve(K.dist);sh.connect(lp);
+      const g=AC.createGain();lp.connect(g);g.connect(out);
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*.95,t+.002);g.gain.setTargetAtTime(v*.55,t+.03,.06);g.gain.setTargetAtTime(0,t+.06,K.dec/3);
+      const o=AC.createOscillator();o.type='sine';o.frequency.setValueAtTime(K.f0,t);o.frequency.exponentialRampToValueAtTime(K.f1,t+K.drop);o.frequency.exponentialRampToValueAtTime(K.f2,t+K.dec);
+      o.connect(sh);o.start(t);o.stop(t+K.dec*1.6+.05);
+      if(K.click)nz('bandpass',3500,1,.008,v*K.click);break;}
     case 'snare':tone('triangle',185,170,.11,v*.32);tone('triangle',330,300,.07,v*.16);
       {const h=filt('highpass',1800,.7);nz('bandpass',4200,.6,.2,v*.42,h);h.connect(out);}break;
     case 'rim':tone('triangle',1750,1600,.035,v*.28);tone('triangle',520,500,.03,v*.15);nz('bandpass',3000,4,.025,v*.35);break;
@@ -1453,7 +1548,7 @@ function exportPlan(only){
     `코드 진행 (${nBars()}마디 루프 × ${S.repeats}번 반복):`,progText(),`로마 숫자: ${S.chords.map(romanOf).join(' - ')}`,'',
     '악기:',...on.map(([L],i)=>`${i+1}. ${INST[L.inst].n} (${PATS[L.pat]}, GM ${INST[L.inst].gm+1}번)`),
     S.mel.on?`멜로디: ${INST[S.mel.inst].n} (${MEL_STYLES[S.mel.res]})`:'멜로디: 끔',
-    S.drum.on?`드럼: ${S.drum.custom?'직접 찍은 패턴':DRUMS[S.drum.res].n} (MIDI 10번 채널)`:'드럼: 끔',
+    S.drum.on?`드럼: ${DRUMS[S.drum.res].n} 기반 · ${{auto:'어울리게 자동',rand:'랜덤',manual:'직접 찍은 패턴'}[S.drum.mode]} (MIDI 10번 채널)`:'드럼: 끔',
     `베이스 칠 횟수(코드별): ${S.chords.map(c=>c.bh).join(' ')}`,'',
     '기교 (MIDI에는 "FX 이름" 마커로도 표시):',ornText(),'',
     '참고: 베이스 슬라이드(glide)는 MIDI 음으로 표현할 수 없어서 마커로만 표시됩니다. FL Studio에서는 해당 위치 음에 Slide를 켜거나 3xOsc/808 플러그인의 포르타멘토를 쓰세요.'
@@ -1617,14 +1712,20 @@ function renderStage(){
   }
 }
 function renderBeat(){
-  $('drOn').checked=S.drum.on;$('drVol').value=S.drum.vol;$('drPat').value=S.drum.pat;
+  $('drOn').checked=S.drum.on;$('drVol').value=S.drum.vol;$('drPat').value=S.drum.pat==='rand'?'auto':S.drum.pat;$('drKick').value=S.drum.kick;
+  document.querySelectorAll('#drMode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.drum.mode));
+  const KN={punch:'짧고 단단한 킥',boom:'길게 울리는 808 킥',soft:'부드러운 킥'};
+  $('drNote').textContent={auto:`${DRUMS[S.drum.res].n} 패턴을 코드가 바뀌는 자리에 맞췄어요. 킥은 1박에 꼭 두고, 스네어와 겹치는 킥은 뺐어요.`,
+    rand:`${DRUMS[S.drum.res].n} 계열 규칙 안에서 랜덤으로 뽑았어요. 마음에 들 때까지 '다시 뽑기'를 누르세요.`,
+    manual:'칸을 눌러 찍으세요. 줄 이름 옆 버튼을 누르면 그 줄만 새로 뽑을 수 있어요.'}[S.drum.mode]+` · 지금 킥 소리: ${KN[kickType()]}`;
+  $('drAgain').hidden=S.drum.mode!=='rand';$('drClear').hidden=S.drum.mode!=='manual';
   const g=S.drum.grid||{};const rows=VOICES.filter(v=>g[v]);
   let h='<span class="lbl"></span>';for(let i=0;i<16;i++)h+=`<span class="num${i%4===0&&i?' b4':''}" data-s="${i}">${i%4===0?(i/4+1):'·'}</span>`;
-  rows.forEach(v=>{h+=`<span class="lbl" title="${VLAB[v]}">${VLAB[v]}</span>`;
+  rows.forEach(v=>{h+=`<span class="lbl" title="${VLAB[v]}">${VLAB[v]}<button type="button" class="rowbtn" data-row="${v}" aria-label="${VLAB[v]} 줄만 새로 뽑기" title="${VLAB[v]} 줄만 새로 뽑기">${ICON.dice}</button></span>`;
     for(let i=0;i<16;i++){const c=g[v][i]||'.';h+=`<button type="button" class="cell${c!=='.'?' c-'+c:''}${i%4===0&&i?' b4':''}${Math.floor(i/4)%2?'':' q'}" data-v="${v}" data-i="${i}" data-s="${i}" aria-label="${VLAB[v]} ${i+1}번째 16분음표">${c==='r'?'··':c==='t'?'···':''}</button>`;}});
   $('bgrid').innerHTML=h;
   $('drAddRow').innerHTML='<option value="">+ 줄 추가</option>'+VOICES.filter(v=>!g[v]).map(v=>`<option value="${v}">${VLAB[v]}</option>`).join('');
-  $('beatH').textContent=S.drum.custom?'비트 찍기 · 직접 찍은 패턴':'비트 찍기 · '+DRUMS[S.drum.res].n+(S.drum.sw?' (스윙)':'');
+  $('beatH').textContent='비트 찍기 · '+{auto:'어울리게 자동',rand:'랜덤',manual:'직접 찍기'}[S.drum.mode]+(S.drum.sw?' (스윙)':'');
 }
 function renderMelody(){
   $('melOn').checked=S.mel.on;$('melInst').value=S.mel.inst;$('melStyle').value=S.mel.style;$('melOct').value=String(S.mel.oct);$('melVol').value=S.mel.vol;
@@ -1683,7 +1784,7 @@ $('addInst').innerHTML=Object.entries(INST).map(([k,v])=>`<option value="${k}">$
 $('melInst').innerHTML=Object.entries(INST).filter(([k])=>!['bass','synbass','808'].includes(k)).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
 $('melStyle').innerHTML=Object.entries(MEL_STYLES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 $('presets').innerHTML=PRESETS.map((p,i)=>`<button class="chip" type="button" data-p="${i}">${p.n}</button>`).join('');
-$('drPat').innerHTML='<option value="auto">장르에 맞게</option><option value="rand">랜덤</option>'+Object.entries(DRUMS).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+$('drPat').innerHTML='<option value="auto">장르에 맞게</option>'+Object.entries(DRUMS).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
 $('bassMode').innerHTML+=BASS_OPTS.map(n=>`<option value="${n}">모든 코드 ${n}번</option>`).join('');
 $('repSel').innerHTML=[1,2,3,4,6,8].map(n=>`<option value="${n}">${n}번</option>`).join('');
 
@@ -1715,23 +1816,34 @@ $('nowReroll').onclick=()=>{const i=S.active;if(S.chords[i].locked){toast('고�
 $('nowHear').onclick=()=>hearChord(S.active);
 // beat grid
 const CYCLE={'.':'x',x:'o',o:'r',r:'t',t:'.'};
-$('bgrid').onclick=e=>{const c=e.target.closest('.cell');if(!c)return;const v=c.dataset.v,i=+c.dataset.i,g=S.drum.grid;const nx=CYCLE[g[v][i]||'.'];
-  g[v]=g[v].slice(0,i)+nx+g[v].slice(i+1);S.drum.custom=true;
+function drumChanged(msg){renderBeat();invalidate();renderBars();renderExport();refreshPlay();if(msg)toast(msg);}
+function toManual(){if(S.drum.mode!=='manual'){S.drum.mode='manual';S.drum.custom=true;}}
+$('bgrid').onclick=e=>{
+  const rb=e.target.closest('.rowbtn');
+  if(rb){const v=rb.dataset.row;const fresh=randomGrid();toManual();S.drum.grid[v]=fresh[v]||S.drum.grid[v];
+    if(v==='kick'&&S.drum.grid.kick[0]==='.')S.drum.grid.kick=setStep(S.drum.grid.kick,0,'x');
+    drumChanged(VLAB[v]+' 줄만 새로 뽑았어요.');return;}
+  const c=e.target.closest('.cell');if(!c)return;const v=c.dataset.v,i=+c.dataset.i,g=S.drum.grid;const nx=CYCLE[g[v][i]||'.'];
+  g[v]=g[v].slice(0,i)+nx+g[v].slice(i+1);toManual();
   if(nx!=='.'&&!PLAY){audio();const b=makeBus();playDrum(v,AC.currentTime+.01,nx==='o'?.55:1,b);}
   renderBeat();invalidate();renderBars();refreshPlay();};
 $('drOn').onchange=e=>{S.drum.on=e.target.checked;makeOrnaments();renderOrn();renderBars();renderExport();refreshPlay();};
 $('drVol').oninput=e=>{S.drum.vol=+e.target.value;refreshPlay();};
-$('drPat').onchange=e=>{S.drum.pat=e.target.value;resolveDrum();manualEdit();renderBeat();renderBars();renderExport();refreshPlay();};
-$('drReset').onclick=()=>{S.drum.pat='auto';resolveDrum();renderBeat();renderBars();refreshPlay();toast('장르 기본 패턴으로 돌렸어요: '+DRUMS[S.drum.res].n);};
-$('drClear').onclick=()=>{const g=S.drum.grid;for(const k in g)g[k]='................';S.drum.custom=true;renderBeat();refreshPlay();};
+$('drMode').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=b.dataset.v;S.drum.mode=m;
+  if(m==='manual'){S.drum.custom=true;drumChanged('지금 패턴에서 시작해요. 칸을 눌러 찍어 보세요.');return;}
+  resolveDrum();drumChanged(m==='auto'?'진행에 어울리게 드럼을 찍었어요.':'새 드럼 패턴을 랜덤으로 뽑았어요.');};
+$('drAgain').onclick=()=>{S.drum.mode='rand';resolveDrum();drumChanged('새 패턴을 뽑았어요.');};
+$('drPat').onchange=e=>{S.drum.pat=e.target.value;if(S.drum.mode==='manual')S.drum.mode='auto';resolveDrum();manualEdit();drumChanged();};
+$('drKick').onchange=e=>{S.drum.kick=e.target.value;renderBeat();if(!PLAY){audio();playDrum('kick',AC.currentTime+.02,1,makeBus());}};
+$('drClear').onclick=()=>{const g=S.drum.grid;for(const k in g)g[k]='................';toManual();drumChanged();};
 $('drMutate').onclick=()=>{
   const g=S.drum.grid;const set=(k,i,c)=>{g[k]=g[k].slice(0,i)+c+g[k].slice(i+1);};
   const hk=g.hat?'hat':g.ohat?'ohat':null;if(hk)set(hk,rnd([3,7,11,13,14,15]),rnd(['r','t','x']));
   if(g.kick){const on=[...g.kick].map((c,i)=>c!=='.'?i:-1).filter(i=>i>0);
     if(on.length&&Math.random()<.6){const i=rnd(on);set('kick',i,'.');set('kick',Math.min(15,Math.max(1,i+rnd([-2,-1,1,2]))),'x');}else set('kick',rnd([3,6,7,10,11,14]),'x');}
   const sn=g.snare?'snare':g.clap?'clap':null;if(sn){const j=rnd([3,7,9,11,15]);if(g[sn][j]==='.')set(sn,j,'o');}
-  S.drum.custom=true;renderBeat();invalidate();renderBars();refreshPlay();toast('비트를 조금 바꿨어요.');};
-$('drAddRow').onchange=e=>{const v=e.target.value;if(!v)return;S.drum.grid[v]='................';S.drum.custom=true;renderBeat();};
+  toManual();drumChanged('비트를 조금 바꿨어요.');};
+$('drAddRow').onchange=e=>{const v=e.target.value;if(!v)return;S.drum.grid[v]='................';toManual();renderBeat();};
 $('drSolo').onclick=()=>doExport('drums');
 // melody
 $('melOn').onchange=e=>{S.mel.on=e.target.checked;makeOrnaments();renderOrn();renderBars();renderStage();renderExport();refreshPlay();};
